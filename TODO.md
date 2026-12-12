@@ -19,3 +19,10 @@ Open and recently closed implementation items. Newest at the bottom. Created 202
 - [x] `src/SettingsHub.lua`: `registerModule` takes an optional `read` for a selfPersisted module; `_shownValue` (server-only for admin keys, snap then validate, log once, in-flight preference) behind `getValue`, `getModules` and `onWriteState`; `_readMoved` and a once-a-second republish in `update`.
 - [x] Bar: `tools/test/lua/maint258_hub_mirror_pull_test.lua` (row 241's two machines, main.lua in a mods.lua-shaped environment, companions that own their values); battery `tools/test/mutate_maint258.py`, 7 of 7.
 - [~] In game (owed): TESTING row 518.
+
+## Admin Control Registry: an unresolved sender is not the host (2026-12-12)
+
+- [x] `src/AdminControlRegistry.lua`: `invoke` marks its own server-side call (`_hostCall`, restored after, also when the send raises); `_applyInvoke` refuses a nil user unless that mark is set.
+- [x] Bar: `tools/test/lua/registry_unresolved_requester_test.lua`, through the action handler NetworkSync calls (`bindNetwork`) and `invoke`; battery `tools/test/mutate_registry_unresolved_requester.py`.
+- [~] In game (owed): on a dedicated server, a joining client's request arrives before its user exists: nothing runs. This needs a mod that declares an administrative control, and none does yet.
+- [ ] Known gap: `evaluate(control, nil)` still means the host by contract; only the network entry is guarded.

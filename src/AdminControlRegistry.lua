@@ -331,9 +331,19 @@ function AdminControlRegistry:invoke(modId, controlId, value, targetFarmId)
     if networkSync ~= nil then
         -- requestAction applies directly on a host (connection nil) and sends an
         -- event on a client. Server authority is enforced in _applyInvoke either way.
-        networkSync:requestAction(AdminControlRegistry.ACTION_ID, args)
+        -- On the host it reaches _applyInvoke with userId nil, the same value a remote
+        -- sender that could not be resolved arrives with, so mark this call as the host's own.
+        local prev = self._hostCall
+        self._hostCall = true
+        local ok, err = pcall(networkSync.requestAction, networkSync, AdminControlRegistry.ACTION_ID, args)
+        self._hostCall = prev
+        if not ok then error(err, 0) end
     elseif g_currentMission ~= nil and g_currentMission:getIsServer() then
-        self:_applyInvoke(args, nil)   -- NetworkSync absent but we are the server
+        local prev = self._hostCall
+        self._hostCall = true
+        local ok, err = pcall(self._applyInvoke, self, args, nil)   -- NetworkSync absent but we are the server
+        self._hostCall = prev
+        if not ok then error(err, 0) end
     end
 end
 
@@ -342,6 +352,21 @@ end
 function AdminControlRegistry:_applyInvoke(args, userId)
     if g_currentMission == nil or not g_currentMission:getIsServer() then return end
     if type(args) ~= "table" then return end
+
+    -- userId nil is the local host only when invoke() is making its own call (self._hostCall,
+    -- set for the length of that synchronous call). From NetworkSync a nil userId can also be a
+    -- remote sender no user was found for (a connection that is joining or has just left,
+    -- UserManager:getUserByConnection returns nil); evaluate() would read it as the host and
+    -- give it admin rights.
+    -- The mark is taken once: it is cleared here, so a request that reaches the handler while the
+    -- control's own invocation runs (the call is still on the stack) is not read as the host.
+    local fromHost = self._hostCall == true
+    self._hostCall = false
+    if userId == nil and not fromHost then
+        SHLogger.warning("registry: invoke '%s.%s' refused, the sender could not be resolved",
+            tostring(args[1]), tostring(args[2]))
+        return
+    end
 
     local modId, controlId = args[1], args[2]
     local valueTag, wireValue, targetFarmId = args[3], args[4], args[5]
